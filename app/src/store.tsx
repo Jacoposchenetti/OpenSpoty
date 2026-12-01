@@ -98,6 +98,8 @@ interface Store {
   deletePlaylist(id: string): void
   /** @return how many songs were actually added (duplicates are skipped) */
   addToPlaylist(id: string, songIds: string[]): number
+  /** a playlist made by the app ("Il tuo 2026"): its songs saved in the library, its list replaced; the playlist's id */
+  saveAppPlaylist(source: string, name: string, songs: Song[]): string
   removeFromPlaylist(id: string, index: number): void
   reorderPlaylist(id: string, from: number, to: number): void
   /** the playlists' own order in the library (drag and drop) */
@@ -477,6 +479,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [updatePlaylist]
   )
 
+  const saveAppPlaylist = useCallback(
+    (source: string, name: string, list: Song[]) => {
+      const have = new Set(songsRef.current.map((s) => s.id))
+      const fresh = list.filter((s) => !have.has(s.id)).map((s) => ({ ...s, addedAt: Date.now() }))
+      if (fresh.length) void commitSongs([...fresh, ...songsRef.current])
+      const ids = [...new Set(list.map((s) => s.id))]
+      const same = playlistsRef.current.find((x) => x.source === source)
+      if (same) {
+        if (same.songIds.join() !== ids.join()) updatePlaylist(same.id, (x) => ({ ...x, songIds: ids }))
+        return same.id
+      }
+      const p: Playlist = { id: newId(), name, songIds: ids, createdAt: Date.now(), source }
+      commitPlaylists([...playlistsRef.current, p])
+      return p.id
+    },
+    [commitSongs, commitPlaylists, updatePlaylist]
+  )
+
   const removeFromPlaylist = useCallback(
     (id: string, index: number) => updatePlaylist(id, (p) => ({ ...p, songIds: p.songIds.filter((_, i) => i !== index) })),
     [updatePlaylist]
@@ -646,6 +666,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       commitPlaylists(playlistsRef.current.filter((p) => p.id !== id))
     },
     addToPlaylist,
+    saveAppPlaylist,
     removeFromPlaylist,
     reorderPlaylist,
     reorderPlaylists,

@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, Share2 } from 'lucide-react'
+import { ArrowLeft, Copy, Eye, EyeOff, Share2 } from 'lucide-react'
 import qrcode from 'qrcode-generator'
 import { useMemo, useState } from 'react'
 import { Share } from '@capacitor/share'
@@ -6,6 +6,7 @@ import { t, useLocale } from '../lib/i18n'
 import { setProfile, useProfile } from '../lib/profile'
 import { useStore } from '../store'
 import { SyncButton, SyncSheet } from '../components/SyncSheet'
+import { setMemoriesHidden, useMemoriesHidden } from './Photos'
 
 /* Profilo: name (also used in Jams), where you are, language, and a QR code
    friends scan to download the app. */
@@ -19,6 +20,7 @@ export function ProfilePage() {
   const [name, setName] = useState(profile.name)
   const [place, setPlace] = useState(profile.location)
   const [syncOpen, setSyncOpen] = useState(false)
+  const memoriesHidden = useMemoriesHidden()
   const svg = useMemo(() => {
     const q = qrcode(0, 'M')
     q.addData(DOWNLOAD)
@@ -60,6 +62,22 @@ export function ProfilePage() {
         </span>
       </div>
       {syncOpen && <SyncSheet onClose={() => setSyncOpen(false)} />}
+      <div className="field">
+        <span>{t('Foto ricordo')}</span>
+        <span className="profile-sync">
+          <button
+            className={`icon-btn eye-toggle ${memoriesHidden ? '' : 'on'}`}
+            onClick={() => setMemoriesHidden(!memoriesHidden)}
+            aria-label={memoriesHidden ? t('Mostra le foto ricordo') : t('Nascondi le foto ricordo')}
+            aria-pressed={!memoriesHidden}
+          >
+            {memoriesHidden ? <EyeOff /> : <Eye />}
+          </button>
+          <small className="muted">
+            {memoriesHidden ? t('Nascoste: le foto delle canzoni non compaiono sul player.') : t('Visibili: le foto delle canzoni compaiono sul player.')}
+          </small>
+        </span>
+      </div>
       <label className="field">
         <span>{t('Lingua')}</span>
         <select value={language} onChange={(e) => setLanguage(e.target.value === 'it' ? 'it' : 'en')}>

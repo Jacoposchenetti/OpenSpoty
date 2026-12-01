@@ -566,7 +566,7 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       loadedTracks.current = tracksOf(song)
       loadedFor.current = song.id
     }
-    if (song && !song.episode) logListen(song.title)
+    if (song && !song.episode) logListen(song)
     if (song) pushHistory(song)
     nowRef.current = np
     setNow(np)
@@ -589,7 +589,7 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       nowRef.current = np
       setNow(np)
       storeRef.current.updateSong(song.id, { playedAt: Date.now() })
-      if (!song.episode) logListen(song.title)
+      if (!song.episode) logListen(song)
       pushHistory(song)
       // an episode starts where you left it
       if (song.episode && !startAt) startAt = resumeAt(song.id)

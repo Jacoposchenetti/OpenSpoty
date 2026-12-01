@@ -27,6 +27,8 @@ import { isNative, StemKitNative } from '../lib/native'
 import { usePlayback } from '../playback'
 import { useStore } from '../store'
 import { JamSheet } from './Jam'
+import { MemoriesShelf } from './Memories'
+import { WrappedShelf } from './Wrapped'
 
 /* Home, like Spotify's: what you played lately (songs, artists, podcasts) and the
    tools (tuner, alarm, identify, Jam), each one can be pinned to the bar below. */
@@ -75,6 +77,8 @@ export function Home() {
     <div className="home">
       <h1 className="home-hello">{profile.name ? `${hello}, ${profile.name}` : hello}</h1>
 
+      <WrappedShelf />
+
       {songs.length > 0 ? (
         <>
           <div className="q-head">{t('Ascoltati di recente')}</div>
@@ -91,6 +95,8 @@ export function Home() {
       ) : (
         <p className="muted small">{t('Quello che ascolti lo ritrovi qui.')}</p>
       )}
+
+      <MemoriesShelf />
 
       {artists.length > 0 && (
         <>
