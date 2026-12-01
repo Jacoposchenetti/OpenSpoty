@@ -1,4 +1,5 @@
 import { CircleArrowUp, X } from 'lucide-react'
+import { App as CapApp } from '@capacitor/app'
 import { useEffect, useState } from 'react'
 import { errMsg } from '../lib/format'
 import { t } from '../lib/i18n'
@@ -12,9 +13,18 @@ export function UpdateBanner() {
   const [pct, setPct] = useState<number | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
+  // at start, and again whenever you come back to the app (it can stay open for days)
   useEffect(() => {
-    const t = setTimeout(() => void checkUpdate().then(setUp).catch(() => undefined), 3000)
-    return () => clearTimeout(t)
+    const check = () => void checkUpdate().then(setUp).catch(() => undefined)
+    const t = setTimeout(check, 3000)
+    const onShow = () => document.visibilityState === 'visible' && check()
+    document.addEventListener('visibilitychange', onShow)
+    const h = isNative ? CapApp.addListener('resume', check) : null
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('visibilitychange', onShow)
+      void h?.then((x) => x.remove())
+    }
   }, [])
   if (!up || hidden) return null
   /** Windows: the bridge downloads the new package, then swaps it and restarts the app */

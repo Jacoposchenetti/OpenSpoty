@@ -24,13 +24,13 @@ const newer = (a: string, b: string) => {
   return false
 }
 
-/** null when up to date (asked to GitHub at most every few hours) */
+/** null when up to date (asked to GitHub at most every half hour; a version found is kept) */
 export async function checkUpdate(force = false): Promise<Update | null> {
   if (!isNative && !isPortable) return null // the dev PC is updated with tools/deploy.sh
   const KEY = isNative ? 'stemkit:update-check' : 'stemkit:update-check-win'
   try {
     const last = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { at: number; found: Update | null } | null
-    if (!force && last && Date.now() - last.at < 4 * 3600_000) return last.found && newer(last.found.version, APP_VERSION) ? last.found : null
+    if (!force && last && Date.now() - last.at < 30 * 60_000) return last.found && newer(last.found.version, APP_VERSION) ? last.found : null
   } catch {
     /* ignore */
   }
