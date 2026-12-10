@@ -1902,7 +1902,7 @@ button.saving {
   line-height: 1.2;
   min-height: 18px;
 }
-.cc.empty {
+.cc.none {
   color: transparent;
 }
 .cc.now {
@@ -5299,4 +5299,66 @@ button.concert {
   border-radius: 50%;
   background: #fff;
   color: #000 !important;
+}
+
+/* Suona, "Modifica": Accordi / A capo */
+.edit-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.edit-tabs {
+  display: inline-flex;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.25);
+  padding: 2px;
+}
+.edit-tabs button {
+  min-height: 0;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.edit-tabs button.on {
+  background: #fff;
+  color: #111;
+}
+.edit-hint {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  color: rgb(255 255 255 / 0.85);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.edit-hint .link-btn {
+  color: #fff;
+  text-decoration: underline;
+  padding: 0;
+  min-height: 0;
+}
+/* while editing, every word is a target */
+.lyrics-body.editing .w {
+  border-radius: 4px;
+  box-shadow: inset 0 -2px 0 rgb(255 255 255 / 0.25);
+  cursor: pointer;
+}
+.lyrics-body.editing .w:active {
+  background: rgb(255 255 255 / 0.2);
+}
+/* "A capo": the first word of each line shows where the line starts (tap: join it to the one above) */
+.lyrics-body.editing-lines .w.first {
+  box-shadow: inset 2px 0 0 #fbbf24;
+  padding-left: 4px;
+}
+.lyrics-body.editing .lyric {
+  color: #fff;
 }

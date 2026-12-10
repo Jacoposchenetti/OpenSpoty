@@ -71,6 +71,15 @@ export interface Song {
   spotifyUri?: string
   /** chords corrected by hand: start time ("12.34") -> BTC label ("A:min7"), "" = no chord */
   chordEdits?: Record<string, string>
+  /** chords put over another word by hand: the chord's key (its start "12.34", or "+<id>" for one
+     added) -> the original lyric line (its start "56.78") and where the word starts in it */
+  chordPlace?: Record<string, { line: string; at: number }>
+  /** chords added by hand over a word: label (BTC style, "A:min7"), when (worked out from the word), where */
+  chordAdds?: Array<{ id: string; label: string; t: number; line: string; at: number }>
+  /** where the lyric lines break, changed by hand: original line start -> words starting a new line;
+     joins: original lines joined with the next one */
+  lyricBreaks?: Record<string, number[]>
+  lyricJoins?: string[]
   /** the meter set by hand (Suona): from the bar starting at t (s), m beats per bar, until the
      next automatic change of meter or the next edit */
   rhythmEdits?: Array<{ t: number; m: number }>

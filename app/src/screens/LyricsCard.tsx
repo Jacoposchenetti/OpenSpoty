@@ -1,4 +1,5 @@
 import { ChevronDown, Languages, Maximize2, Pause, Play, Share2 } from 'lucide-react'
+import { applyLineEdits } from '../lib/lyricEdits'
 import { Share } from '@capacitor/share'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -29,7 +30,9 @@ function useWords(song: Song): Words | null | 'none' {
     getLyrics(song)
       .then((l) => {
         if (!live) return
-        const timed = l.synced ?? l.aligned ?? null
+        // with the lines broken where you set them in Suona
+        const raw = l.synced ?? l.aligned ?? null
+        const timed = raw ? applyLineEdits(raw, song.lyricBreaks, song.lyricJoins, song.duration || Infinity) : null
         const plain = !timed && l.plain ? plainLines(l.plain) : null
         setW(timed?.length || plain?.length ? { timed, plain } : 'none')
       })
@@ -38,7 +41,7 @@ function useWords(song: Song): Words | null | 'none' {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [song.id])
+  }, [song.id, song.lyricBreaks, song.lyricJoins])
   return w
 }
 

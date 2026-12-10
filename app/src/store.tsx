@@ -689,7 +689,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const t = !songsRef.current.some((s) => s.id === id) && tempRef.current.get(id)
       if (!t) return void commitSongs(songsRef.current.map((s) => (s.id === id ? { ...s, ...patch } : s)))
       // liking a song that isn't saved (or writing a note on it) saves it; just hearing it doesn't
-      if (patch.liked || patch.notes || patch.chordEdits) void commitSongs([{ ...t, ...patch, addedAt: Date.now() }, ...songsRef.current])
+      if (patch.liked || patch.notes || patch.chordEdits || patch.chordPlace || patch.chordAdds || patch.lyricBreaks || patch.lyricJoins) void commitSongs([{ ...t, ...patch, addedAt: Date.now() }, ...songsRef.current])
       else tempRef.current.set(id, { ...t, ...patch })
     },
     allSongs,

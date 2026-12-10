@@ -16,12 +16,14 @@ import {
   prefersFlats,
   QUALITIES,
   shownChord,
+  withAdds,
   type ChordData,
   type ChordSeg,
   type Display
 } from '../lib/chords'
 import { errMsg } from '../lib/format'
 import { alignLyrics, getLyrics, type Lyrics } from '../lib/lyrics'
+import { applyLineEdits, toggleBreak, type Word } from '../lib/lyricEdits'
 import { nameParts } from '../lib/media'
 import { usePlayback } from '../playback'
 import { useStore } from '../store'
@@ -61,9 +63,12 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
   const [capo, setCapo] = useState(Number(pref(`capo:${songId}`, '0')) || 0)
   const [simple, setSimple] = useState(pref('chords-simple', '0') === '1')
   const [editing, setEditing] = useState<ChordSeg | null>(null)
-  // a tap on a chord shows how to play it; with "Modifica accordi" on, it corrects it
+  // a tap on a chord shows how to play it. "Modifica": Accordi (tap a chord to change or move it,
+  // a word to add one there) or A capo (tap a word to start a new line there, the first word of a line to join it up)
   const [diagram, setDiagram] = useState<ChordSeg | null>(null)
-  const [editMode, setEditMode] = useState(false)
+  const [editMode, setEditMode] = useState<'off' | 'chords' | 'lines'>('off')
+  const [moving, setMoving] = useState<ChordSeg | null>(null)
+  const [adding, setAdding] = useState<Word | null>(null)
   const [showTempo, setShowTempo] = useState(false)
   const [cur, setCur] = useState({ line: -1, chord: -1 })
   const [aligning, setAligning] = useState<{ pct: number; downloading: boolean } | null>(null)
@@ -117,12 +122,30 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showChords])
 
-  const segs = useMemo(() => (chords ? applyEdits(chords.segments, song.chordEdits) : []), [chords, song.chordEdits])
+  const { segs, keyOf } = useMemo(
+    () => (chords ? withAdds(applyEdits(chords.segments, song.chordEdits), song.chordAdds) : { segs: [] as ChordSeg[], keyOf: new Map<ChordSeg, string>() }),
+    [chords, song.chordEdits, song.chordAdds]
+  )
   const key = useMemo(() => (chords ? detectKey(segs, chords.duration) : null), [segs, chords])
   const pitch = Math.round(pb.mix.pitch ?? 0)
   const d: Display = { shift: pitch - capo, flats: prefersFlats(key, pitch), simple }
-  const lines = lyrics?.synced ?? lyrics?.aligned
-  const blocks = useMemo(() => (showChords && chords && lines?.length ? layout(lines, segs, chords.duration) : null), [showChords, chords, lines, segs])
+  const rawLines = lyrics?.synced ?? lyrics?.aligned
+  const lines = useMemo(
+    () => (rawLines ? applyLineEdits(rawLines, song.lyricBreaks, song.lyricJoins, chords?.duration ?? (pb.duration || Infinity)) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawLines, song.lyricBreaks, song.lyricJoins, chords]
+  )
+  // the chords put over a word by hand (moved, or added)
+  const place = useMemo(() => {
+    const m = new Map<ChordSeg, { line: string; at: number }>()
+    for (const [c, k] of keyOf) {
+      const add = k.startsWith('+') ? song.chordAdds?.find((a) => `+${a.id}` === k) : undefined
+      const p = add ? { line: add.line, at: add.at } : song.chordPlace?.[k]
+      if (p) m.set(c, p)
+    }
+    return m
+  }, [keyOf, song.chordAdds, song.chordPlace])
+  const blocks = useMemo(() => (showChords && chords && lines?.length ? layout(lines, segs, chords.duration, place) : null), [showChords, chords, lines, segs, place])
 
   // follow the song: the line being sung and the chord being played
   useEffect(() => {
@@ -228,13 +251,59 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
       className={`cc ${here && c === currentChord ? 'now' : ''} ${c[2] < 0.45 ? 'unsure' : ''}`}
       onClick={(e) => {
         e.stopPropagation()
-        if (editMode) setEditing(c)
-        else setDiagram(c)
+        if (editMode === 'chords') setEditing(c)
+        else if (editMode === 'off') setDiagram(c)
       }}
     >
       {chordName(c[1], d)}
     </span>
   )
+  // "Modifica": a tap on a word
+  const tapWord = (li: number, at: number) => {
+    const line = lines?.[li]
+    const w = line?.words.find((x) => x.at === at)
+    if (!line || !w) return
+    if (editMode === 'lines') {
+      const next = toggleBreak(w, w === line.words[0], song.lyricBreaks ?? {}, song.lyricJoins ?? [])
+      store.updateSong(song.id, { lyricBreaks: next.breaks, lyricJoins: next.joins })
+    } else if (editMode === 'chords') {
+      if (moving) {
+        const k = keyOf.get(moving)
+        if (k?.startsWith('+')) store.updateSong(song.id, { chordAdds: (song.chordAdds ?? []).map((a) => (`+${a.id}` === k ? { ...a, line: w.orig, at: w.oat, t: w.t } : a)) })
+        else if (k) store.updateSong(song.id, { chordPlace: { ...(song.chordPlace ?? {}), [k]: { line: w.orig, at: w.oat } } })
+        setMoving(null)
+      } else setAdding(w)
+    }
+  }
+  // the words of a piece of a line, each one tappable while editing
+  const wordsOf = (text: string, from: number, li: number): React.ReactNode => {
+    if (editMode === 'off') return text
+    const out: React.ReactNode[] = []
+    for (const m of text.matchAll(/\S+|\s+/g)) {
+      const at = from + (m.index ?? 0)
+      out.push(
+        /\S/.test(m[0]) ? (
+          <span
+            key={at}
+            className={`w ${editMode === 'lines' && li > 0 && lines?.[li]?.words[0]?.at === at ? 'first' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              tapWord(li, at)
+            }}
+          >
+            {m[0]}
+          </span>
+        ) : (
+          m[0]
+        )
+      )
+    }
+    return out
+  }
+  const seek = (t: number) => {
+    if (editMode === 'off') pb.seek(t)
+  }
+  const lineEdits = !!(song.lyricJoins?.length || Object.keys(song.lyricBreaks ?? {}).length)
   const { name, artist } = nameParts(song.title)
   const mix = pb.mix
   const update = (next: MixState) => pb.setMix(next)
@@ -307,10 +376,48 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
         <SlidersHorizontal /> {tr('Velocità, tracce, tono e accordi')}
         <ChevronDown className="chev" />
       </button>
-      {showChords && chords && (
-        <button className={`edit-chords ${editMode ? 'on' : ''}`} onClick={() => setEditMode(!editMode)}>
-          <Pencil /> {editMode ? tr('Modifica accordi: tocca un accordo per correggerlo') : tr('Modifica accordi')}
-        </button>
+      {((showChords && chords) || !!lines?.length) && (
+        <div className="edit-bar">
+          <button
+            className={`edit-chords ${editMode !== 'off' ? 'on' : ''}`}
+            onClick={() => (setMoving(null), setEditMode(editMode !== 'off' ? 'off' : showChords && chords ? 'chords' : 'lines'))}
+          >
+            {editMode !== 'off' ? <Check /> : <Pencil />} {editMode !== 'off' ? tr('Fine') : showChords && chords ? tr('Modifica accordi e righe') : tr('Modifica le righe')}
+          </button>
+          {editMode !== 'off' && (
+            <>
+              <span className="edit-tabs">
+                {showChords && chords && (
+                  <button className={editMode === 'chords' ? 'on' : ''} onClick={() => (setMoving(null), setEditMode('chords'))}>
+                    {tr('Accordi')}
+                  </button>
+                )}
+                {!!lines?.length && (
+                  <button className={editMode === 'lines' ? 'on' : ''} onClick={() => (setMoving(null), setEditMode('lines'))}>
+                    {tr('A capo')}
+                  </button>
+                )}
+              </span>
+              <span className="edit-hint">
+                {editMode === 'lines'
+                  ? tr('Tocca una parola per andare a capo prima di lei; tocca la prima parola di una riga per unirla a quella sopra.')
+                  : moving
+                    ? tr('Tocca la parola dove mettere {chord}.', { chord: chordName(moving[1], d) })
+                    : tr('Tocca un accordo per cambiarlo o spostarlo, una parola per aggiungerne uno.')}
+                {moving && (
+                  <button className="link-btn small" onClick={() => setMoving(null)}>
+                    {tr('Annulla')}
+                  </button>
+                )}
+                {editMode === 'lines' && lineEdits && (
+                  <button className="link-btn small" onClick={() => store.updateSong(song.id, { lyricBreaks: {}, lyricJoins: [] })}>
+                    {tr('Righe originali')}
+                  </button>
+                )}
+              </span>
+            </>
+          )}
+        </div>
       )}
       {/* the separation is shown here too while the panel is closed */}
       {!panel && store.deviceJob?.songId === song.id && <SplitJob compact />}
@@ -357,7 +464,7 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
         </div>
       </div>
 
-      <div className={`lyrics-body ${showChords ? 'with-chords' : ''}`} ref={box}>
+      <div className={`lyrics-body ${showChords ? 'with-chords' : ''} ${editMode !== 'off' ? `editing editing-${editMode}` : ''}`} ref={box}>
         {showChords && pct !== null && (
           <div className="chord-wait">
             <Spinner size={26} />
@@ -386,7 +493,7 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
         {blocks
           ? blocks.map((b, k) =>
               b.kind === 'chords' ? (
-                <div key={k} className="chord-row" data-c={segs.indexOf(b.chords[0])} onClick={() => pb.seek(b.t)}>
+                <div key={k} className="chord-row" data-c={segs.indexOf(b.chords[0])} onClick={() => seek(b.t)}>
                   {b.chords.map((c, j) => (
                     <span key={j}>{chordSpan(c, !lines?.[cur.line] || lines[cur.line].t <= b.t)}</span>
                   ))}
@@ -396,13 +503,13 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
                   key={k}
                   data-i={b.index}
                   className={`lyric chorded ${b.index === cur.line ? 'now' : b.index < cur.line ? 'past' : ''}`}
-                  onClick={() => pb.seek(b.t)}
+                  onClick={() => seek(b.t)}
                   onContextMenu={(e) => e.preventDefault()}
                 >
                   {b.parts.map((p, j) => (
                     <span key={j} className="cp">
-                      {p.chord ? chordSpan(p.chord, b.index === cur.line) : <span className="cc empty">{' '}</span>}
-                      <span className="ct">{p.text}</span>
+                      {p.chord ? chordSpan(p.chord, b.index === cur.line) : <span className="cc none">{' '}</span>}
+                      <span className="ct">{wordsOf(p.text, b.start[j], b.index)}</span>
                     </span>
                   ))}
                 </button>
@@ -414,7 +521,7 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
                 {segs
                   .filter((s) => s[1] !== 'N')
                   .map((c) => (
-                    <span key={c[0]} data-c={segs.indexOf(c)} onClick={() => pb.seek(c[0])}>
+                    <span key={c[0]} data-c={segs.indexOf(c)} onClick={() => seek(c[0])}>
                       {chordSpan(c)}
                     </span>
                   ))}
@@ -427,10 +534,10 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
               key={i}
               data-i={i}
               className={`lyric ${i === cur.line ? 'now' : i < cur.line ? 'past' : ''}`}
-              onClick={() => pb.seek(l.t)}
+              onClick={() => seek(l.t)}
               onContextMenu={(e) => e.preventDefault()}
             >
-              {l.text || '♪'}
+              {l.text ? wordsOf(l.text, 0, i) : '♪'}
             </button>
           ))}
         {aligning && (
@@ -456,7 +563,6 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
             {tr('Testi da LRCLIB')}
             {lyrics.aligned && !lyrics.synced ? ` · ${tr('tempi ricavati dalla voce')}` : ''}
             {showChords && chords ? ` · ${tr('accordi riconosciuti dall’audio: toccane uno per correggerlo')}` : ''}
-            {lines?.length ? ` · ${tr('una riga fuori tempo? Tienila premuta quando inizia e si sposta lì')}` : ''}
           </p>
         )}
         {lyrics?.aligned && !lyrics.synced && !aligning && (
@@ -478,17 +584,51 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
         const sc = shownChord(diagram[1], d)
         return sc ? <ChordDiagramSheet name={chordName(diagram[1], d)} root={sc.root} quality={sc.quality} capo={capo} onClose={() => setDiagram(null)} /> : null
       })()}
-      {editing && (
+      {editing &&
+        (() => {
+          const k = keyOf.get(editing) ?? editing[0].toFixed(2)
+          const added = k.startsWith('+')
+          return (
+            <ChordEditor
+              seg={editing}
+              d={d}
+              added={added}
+              placed={!added && !!song.chordPlace?.[k]}
+              onClose={() => setEditing(null)}
+              onMove={() => (setMoving(editing), setEditing(null))}
+              onUnplace={() => {
+                const p = { ...(song.chordPlace ?? {}) }
+                delete p[k]
+                store.updateSong(song.id, { chordPlace: p })
+                setEditing(null)
+              }}
+              onSave={(label) => {
+                if (added) {
+                  const adds = song.chordAdds ?? []
+                  store.updateSong(song.id, { chordAdds: label ? adds.map((a) => (`+${a.id}` === k ? { ...a, label } : a)) : adds.filter((a) => `+${a.id}` !== k) })
+                } else {
+                  const edits = { ...(song.chordEdits ?? {}) }
+                  if (label === null) delete edits[k]
+                  else edits[k] = label
+                  store.updateSong(song.id, { chordEdits: edits })
+                }
+                setEditing(null)
+              }}
+            />
+          )
+        })()}
+      {adding && (
         <ChordEditor
-          seg={editing}
+          seg={[adding.t, segs.filter((c) => c[0] <= adding.t && c[1] !== 'N').pop()?.[1] ?? 'C', 1]}
           d={d}
-          onClose={() => setEditing(null)}
+          isNew
+          onClose={() => setAdding(null)}
           onSave={(label) => {
-            const edits = { ...(song.chordEdits ?? {}) }
-            if (label === null) delete edits[editing[0].toFixed(2)]
-            else edits[editing[0].toFixed(2)] = label
-            store.updateSong(song.id, { chordEdits: edits })
-            setEditing(null)
+            if (label) {
+              const id = Date.now().toString(36)
+              store.updateSong(song.id, { chordAdds: [...(song.chordAdds ?? []), { id, label, t: adding.t, line: adding.orig, at: adding.oat }] })
+            }
+            setAdding(null)
           }}
         />
       )}
@@ -514,14 +654,34 @@ const QUALITY_NAMES: Record<string, string> = {
 }
 
 /** fix a chord: root and type as shown (key change and capo included), saved in the original key */
-function ChordEditor({ seg, d, onClose, onSave }: { seg: ChordSeg; d: Display; onClose: () => void; onSave: (label: string | null) => void }) {
+function ChordEditor({
+  seg,
+  d,
+  onClose,
+  onSave,
+  isNew,
+  added,
+  placed,
+  onMove,
+  onUnplace
+}: {
+  seg: ChordSeg
+  d: Display
+  onClose: () => void
+  onSave: (label: string | null) => void
+  isNew?: boolean // a new chord over a word
+  added?: boolean // one added by hand
+  placed?: boolean // one moved over another word
+  onMove?: () => void
+  onUnplace?: () => void
+}) {
   const c = parse(seg[1])
   const [root, setRoot] = useState(c ? (((c.root + d.shift) % 12) + 12) % 12 : 0)
   const [quality, setQuality] = useState(c?.quality ?? 'maj')
   const names = d.flats ? ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] : ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
   const label = labelOf(root - d.shift, quality)
   return (
-    <Sheet title={tr('Accordo a {time}', { time: `${Math.floor(seg[0] / 60)}:${String(Math.floor(seg[0] % 60)).padStart(2, '0')}` })} onClose={onClose}>
+    <Sheet title={isNew ? tr('Nuovo accordo su questa parola') : tr('Accordo a {time}', { time: `${Math.floor(seg[0] / 60)}:${String(Math.floor(seg[0] % 60)).padStart(2, '0')}` })} onClose={onClose}>
       <div className="chord-grid">
         {names.map((n, i) => (
           <button key={n} className={i === root ? 'active' : ''} onClick={() => setRoot(i)}>
@@ -539,8 +699,10 @@ function ChordEditor({ seg, d, onClose, onSave }: { seg: ChordSeg; d: Display; o
       <button className="primary" onClick={() => onSave(label)}>
         {tr('Usa')} {chordName(label, { ...d, simple: false })}
       </button>
-      <button onClick={() => onSave('')}>{tr('Nessun accordo qui')}</button>
-      <button onClick={() => onSave(null)}>{tr('Ripristina quello riconosciuto')}</button>
+      {onMove && <button onClick={onMove}>{tr('Spostalo su un’altra parola')}</button>}
+      {placed && onUnplace && <button onClick={onUnplace}>{tr('Rimettilo dove l’ha sentito')}</button>}
+      {!isNew && <button onClick={() => onSave(added ? null : '')}>{added ? tr('Togli questo accordo') : tr('Nessun accordo qui')}</button>}
+      {!isNew && !added && <button onClick={() => onSave(null)}>{tr('Ripristina quello riconosciuto')}</button>}
     </Sheet>
   )
 }

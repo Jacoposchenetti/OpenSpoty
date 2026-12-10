@@ -1,6 +1,7 @@
 import { engine } from './engine'
 import { isLocalPath, originalRef } from './media'
 import { readCacheJson, writeCacheJson } from './storage'
+import type { ShownLine } from './lyricEdits'
 import type { Song } from './types'
 
 /* Chords recognised from the audio (core/ChordRecognizer.java: BTC, a neural
@@ -146,6 +147,19 @@ export function applyEdits(segs: ChordSeg[], edits?: Record<string, string>): Ch
   return out
 }
 
+/** chords added by hand over a word (Song.chordAdds) among the others, in time order;
+   every chord's key: its start ("12.34", as in chordEdits / chordPlace) or "+<id>" when added */
+export function withAdds(segs: ChordSeg[], adds?: Song['chordAdds']): { segs: ChordSeg[]; keyOf: Map<ChordSeg, string> } {
+  const keyOf = new Map<ChordSeg, string>()
+  for (const s of segs) keyOf.set(s, s[0].toFixed(2))
+  const extra = (adds ?? []).filter((a) => parse(a.label)).map((a) => {
+    const seg: ChordSeg = [a.t, a.label, 1]
+    keyOf.set(seg, `+${a.id}`)
+    return seg
+  })
+  return { segs: [...segs, ...extra].sort((a, b) => a[0] - b[0]), keyOf }
+}
+
 // ------------------------------------------------------------ layout over the lyrics
 
 export interface Part {
@@ -154,19 +168,31 @@ export interface Part {
 }
 
 export type Block =
-  | { kind: 'line'; index: number; t: number; parts: Part[] }
+  | { kind: 'line'; index: number; t: number; parts: Part[]; start: number[] }
   | { kind: 'chords'; t: number; chords: ChordSeg[] }
 
 /**
  * Each chord goes over the word being sung when it starts. Lines only give
  * their start time: a line is taken to last until the next one, or about as
  * long as it takes to sing it if a long pause follows (an instrumental part,
- * whose chords get a row of their own).
+ * whose chords get a row of their own). A chord shows once, where it starts
+ * (not again over the next line). Chords put over a word by hand (`place`: the
+ * original line and where the word starts in it) go exactly there.
  */
-export function layout(lines: Array<{ t: number; text: string }>, segs: ChordSeg[], duration: number): Block[] {
+export function layout(lines: ShownLine[], segs: ChordSeg[], duration: number, place?: Map<ChordSeg, { line: string; at: number }>): Block[] {
   const chords = segs.filter((s) => s[1] !== 'N')
   const blocks: Block[] = []
   const used = new Set<ChordSeg>()
+  // the chords placed by hand: on which shown line, at which character
+  const pinned = new Map<number, Array<{ pos: number; chord: ChordSeg }>>()
+  for (const [c, a] of place ?? []) {
+    if (!chords.includes(c)) continue
+    const li = lines.findIndex((l) => l.words.some((w) => w.orig === a.line && w.oat === a.at))
+    if (li < 0) continue // the word is gone (other lyrics): the chord goes by its time
+    const w = lines[li].words.find((x) => x.orig === a.line && x.oat === a.at)!
+    pinned.set(li, [...(pinned.get(li) ?? []), { pos: w.at, chord: c }])
+    used.add(c)
+  }
   const between = (from: number, to: number) => chords.filter((c) => c[0] >= from && c[0] < to && !used.has(c))
   const firstT = lines[0]?.t ?? duration
   const intro = between(0, firstT - 0.4)
@@ -179,8 +205,6 @@ export function layout(lines: Array<{ t: number; text: string }>, segs: ChordSeg
     // short pause after the line: its chords still belong to it
     const mine = between(line.t - 0.4, next - end >= 3 ? end : next - 0.4)
     mine.forEach((c) => used.add(c))
-    // the chord still sounding when the line starts goes over its first word
-    const carried = [...chords].reverse().find((c) => c[0] < line.t - 0.4)
     const marks: Array<{ pos: number; chord: ChordSeg }> = []
     const span = Math.max(0.5, end - line.t)
     for (const c of mine) {
@@ -195,11 +219,20 @@ export function layout(lines: Array<{ t: number; text: string }>, segs: ChordSeg
       }
       marks.push({ pos, chord: c })
     }
-    if (carried && (!marks.length || marks[0].pos > 0)) marks.unshift({ pos: 0, chord: carried })
+    // the ones placed by hand, in their place (two on one word: side by side)
+    for (const p of pinned.get(i) ?? []) marks.push(p)
+    marks.sort((a, b) => a.pos - b.pos || a.chord[0] - b.chord[0])
     const parts: Part[] = []
-    if (!marks.length || marks[0].pos > 0) parts.push({ text: text.slice(0, marks[0]?.pos ?? text.length) })
-    marks.forEach((m, k) => parts.push({ chord: m.chord, text: text.slice(m.pos, marks[k + 1]?.pos ?? text.length) }))
-    blocks.push({ kind: 'line', index: i, t: line.t, parts })
+    const start: number[] = [] // where each part starts in the line's text
+    if (!marks.length || marks[0].pos > 0) {
+      parts.push({ text: text.slice(0, marks[0]?.pos ?? text.length) })
+      start.push(0)
+    }
+    marks.forEach((m, k) => {
+      parts.push({ chord: m.chord, text: text.slice(m.pos, marks[k + 1]?.pos ?? text.length) })
+      start.push(m.pos)
+    })
+    blocks.push({ kind: 'line', index: i, t: line.t, parts, start })
     // a pause long enough to be an instrumental part gets its chords on a row of their own;
     // in a short breath they wait for the next line
     if (next - end >= 3) {

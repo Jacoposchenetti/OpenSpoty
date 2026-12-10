@@ -24,6 +24,18 @@ function detectLanguage(): Language {
 let currentLanguage = detectLanguage()
 
 const en: Record<string, string> = {
+  "Fine": 'Done',
+  "Modifica accordi e righe": 'Edit chords and lines',
+  "Modifica le righe": 'Edit the lines',
+  "A capo": 'Line breaks',
+  "Tocca una parola per andare a capo prima di lei; tocca la prima parola di una riga per unirla a quella sopra.": 'Tap a word to start a new line before it; tap the first word of a line to join it to the one above.',
+  "Tocca la parola dove mettere {chord}.": 'Tap the word to put {chord} over.',
+  "Tocca un accordo per cambiarlo o spostarlo, una parola per aggiungerne uno.": 'Tap a chord to change or move it, a word to add one.',
+  "Righe originali": 'Original lines',
+  "Nuovo accordo su questa parola": 'New chord over this word',
+  "Spostalo su un’altra parola": 'Move it to another word',
+  "Rimettilo dove l’ha sentito": 'Put it back where it was heard',
+  "Togli questo accordo": 'Remove this chord',
   "Precedente": 'Previous',
   "Il tuo {year}": 'Your {year}',
   "Il tuo anno in musica": 'Your year in music',
