@@ -1,6 +1,6 @@
 # OpenSpoty
 
-**Streaming musicale gratuito, pensato per chi suona.** OpenSpoty permette di ascoltare musica in streaming gratuitamente e trasformare i brani in uno spazio per esercitarsi: carica accordi, segui il testo sincronizzato e controlla voce e singoli strumenti in modo indipendente. Disponibile per Android e Windows.
+**Streaming musicale gratuito, pensato per chi suona.** OpenSpoty permette di ascoltare musica in streaming gratuitamente e trasformare i brani in uno spazio per esercitarsi: carica accordi, segui il testo sincronizzato e controlla voce e singoli strumenti in modo indipendente. Disponibile per Android, Windows e Linux.
 
 > **Come funziona lo streaming:** OpenSpoty non richiede un abbonamento. L'audio viene riprodotto tramite YouTube; Spotify fornisce metadati e copertine del catalogo, non l'audio. Disponibilità e pubblicità dipendono dai servizi sorgente. Usa le integrazioni nel rispetto dei relativi termini.
 
@@ -38,10 +38,11 @@ OpenSpoty è pensata per musicisti e ascoltatori. In Play Along puoi regolare se
 
 ## Download e installazione
 
-Scarica l'APK Android o il pacchetto Windows da [GitHub Releases](https://github.com/Jacoposchenetti/OpenSpoty/releases).
+Scarica l'APK Android, il pacchetto Windows o quello Linux da [GitHub Releases](https://github.com/Jacoposchenetti/OpenSpoty/releases).
 
 - **Android:** scarica l'APK e aprilo sul telefono. Se richiesto, consenti l'installazione da quella fonte. L'APK v1.12.0 attuale è una build di test firmata con la chiave di debug; gli aggiornamenti devono usare la stessa chiave. OpenSpoty è distribuita fuori da Google Play.
 - **Windows:** scarica ed estrai `OpenSpoty-Windows.zip`, poi avvia `OpenSpoty.exe`. Al primo avvio Windows potrebbe chiedere conferma perché l'app non usa un certificato commerciale.
+- **Linux (x86_64):** scarica `OpenSpoty-Linux.tar.gz`, estrailo (`tar xzf OpenSpoty-Linux.tar.gz -C ~`) e avvia `~/OpenSpoty/openspoty`. Si apre in una finestra sua con Chrome, Chromium, Brave o Edge (altrimenti nel browser predefinito) e si aggiunge al menu delle applicazioni.
 
 Per sincronizzare telefono e PC, apri la schermata di sincronizzazione nell'app PC per visualizzare indirizzo HTTPS, PIN di 12 cifre e impronta SHA-256 del certificato. Inserisci questi dati sul telefono mentre i due dispositivi sono sulla stessa rete locale. Confronta l'impronta mostrata sul PC prima dell'abbinamento: OpenSpoty verificherà quel certificato per cifrare i trasferimenti.
 

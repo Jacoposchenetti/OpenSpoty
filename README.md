@@ -1,6 +1,6 @@
 # OpenSpoty
 
-**Free music streaming, built for musicians.** OpenSpoty lets you stream music for free and turn tracks into a practice space: load chords, follow synchronized lyrics, and control vocals and individual instruments independently. Available for Android and Windows.
+**Free music streaming, built for musicians.** OpenSpoty lets you stream music for free and turn tracks into a practice space: load chords, follow synchronized lyrics, and control vocals and individual instruments independently. Available for Android, Windows and Linux.
 
 > **Streaming, clearly explained:** OpenSpoty has no subscription fee. Music audio playback is provided through YouTube; Spotify is used for catalog metadata and artwork, not as the audio source. Availability and advertising depend on the source services. Use the integrations in line with their terms.
 
@@ -38,10 +38,11 @@ OpenSpoty is designed for musicians as well as listeners. In Play Along, adjust 
 
 ## Download and install
 
-Download the Android APK or Windows package from [GitHub Releases](https://github.com/Jacoposchenetti/OpenSpoty/releases).
+Download the Android APK, the Windows package or the Linux package from [GitHub Releases](https://github.com/Jacoposchenetti/OpenSpoty/releases).
 
 - **Android:** download the APK and open it on your phone. If prompted, allow installation from that source. The current v1.12.0 APK is a debug-signed tester build; updates must use the same signing key. OpenSpoty is distributed outside Google Play.
 - **Windows:** download and extract `OpenSpoty-Windows.zip`, then run `OpenSpoty.exe`. Windows may ask you to confirm the first launch because the app is not signed with a commercial certificate.
+- **Linux (x86_64):** download `OpenSpoty-Linux.tar.gz`, extract it (`tar xzf OpenSpoty-Linux.tar.gz -C ~`) and run `~/OpenSpoty/openspoty`. It opens in a window of its own with Chrome, Chromium, Brave or Edge (otherwise in your default browser) and adds itself to the applications menu.
 
 To sync phone and PC, open the sync screen in the PC app to view its HTTPS address, 12-digit PIN, and SHA-256 certificate fingerprint. Enter these on the phone while both devices are on the same local network. Compare the fingerprint shown on the PC before pairing; OpenSpoty pins that certificate for encrypted transfers.
 
@@ -55,7 +56,7 @@ Trying the app? Please share what worked and what did not. For a bug report, inc
 
 ## Build from source
 
-For Windows packaging, run `bash tools/pc/package.sh` from Git Bash with the required build tools installed. For Android development, open `app/` in Android Studio and use the Capacitor/Android toolchain. See the scripts under `tools/` for deployment details.
+For Windows packaging, run `bash tools/pc/package.sh` from Git Bash with the required build tools installed. The Linux package is built and tested on GitHub Actions (`.github/workflows/linux.yml`, scripts in `tools/linux/`). For Android development, open `app/` in Android Studio and use the Capacitor/Android toolchain. See the scripts under `tools/` for deployment details.
 
 ## License
 

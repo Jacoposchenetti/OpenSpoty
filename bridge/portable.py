@@ -1,16 +1,17 @@
-"""OpenSpoty for Windows (the zip a friend unpacks): what only that package does.
+"""OpenSpoty for Windows and Linux (the package a friend unpacks): what only that package does.
 
-The launcher (OpenSpoty.exe) sets OPENSPOTY_HOME to the folder with the app,
+The launcher (OpenSpoty.exe, or the `openspoty` script on Linux) sets OPENSPOTY_HOME to the folder with the app,
 Python, Java, ffmpeg and the engine. Here:
 - the separator (PyTorch + Demucs, ~1.5 GB) is installed the first time a song
   is split, into %LOCALAPPDATA%\\OpenSpoty\\venv
-- updates: the newest OpenSpoty-Windows.zip from GitHub is downloaded and
-  unpacked, then a small script swaps the folder and starts the app again
+- updates: the newest OpenSpoty-Windows.zip (OpenSpoty-Linux.tar.gz) from GitHub is
+  downloaded and unpacked, then a small script swaps the folder and starts the app again
 """
 from __future__ import annotations
 
 import os
 import shutil
+import tarfile
 import subprocess
 import sys
 import tempfile
@@ -68,7 +69,7 @@ update = {"state": "idle", "pct": 0, "error": ""}
 
 def start_update(url: str) -> dict:
     if HOME is None:
-        raise RuntimeError("Aggiornamento solo per OpenSpoty per Windows")
+        raise RuntimeError("Aggiornamento solo per OpenSpoty per Windows e Linux")
     if not url.startswith("https://github.com/Jacoposchenetti/OpenSpoty/releases/"):
         raise ValueError("indirizzo non valido")
     if update["state"] in ("downloading", "installing"):
@@ -83,7 +84,7 @@ def _update(url: str) -> None:
         work = Path(tempfile.gettempdir()) / "OpenSpoty-update"
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True)
-        z = work / "OpenSpoty-Windows.zip"
+        z = work / ("OpenSpoty-Windows.zip" if sb.IS_WIN else "OpenSpoty-Linux.tar.gz")
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "OpenSpoty"}), timeout=60) as r, open(z, "wb") as out:
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
@@ -96,12 +97,24 @@ def _update(url: str) -> None:
                 if total:
                     update["pct"] = int(done * 95 / total)
         update.update(state="installing", pct=96)
+        install = HOME.parent  # the folder with OpenSpoty.exe (Linux: the openspoty script)
+        if not sb.IS_WIN:
+            with tarfile.open(z) as tf:
+                tf.extractall(work / "new", filter="tar")
+            new = work / "new" / "OpenSpoty"
+            if not (new / "openspoty").is_file():
+                raise RuntimeError("pacchetto non valido")
+            script = work / "update.sh"
+            script.write_text(UPDATER_SH, "utf-8")
+            subprocess.Popen(["/bin/sh", str(script), str(new), str(install), str(os.getpid())],
+                             start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            update.update(state="restarting", pct=100)
+            return
         with zipfile.ZipFile(z) as zf:
             zf.extractall(work / "new")
         new = work / "new" / "OpenSpoty"
         if not (new / "OpenSpoty.exe").is_file():
             raise RuntimeError("pacchetto non valido")
-        install = HOME.parent  # the folder with OpenSpoty.exe
         script = work / "update.ps1"
         script.write_text(UPDATER, "utf-8")
         subprocess.Popen(
@@ -113,6 +126,22 @@ def _update(url: str) -> None:
     except Exception as e:
         update.update(state="failed", error=str(e)[:300])
 
+
+# Linux: the same, as a shell script (new folder, install folder, the bridge's pid)
+UPDATER_SH = r"""#!/bin/sh
+NEW="$1"; INSTALL="$2"; BRIDGE="$3"
+sleep 2
+# the app's own browser window (its profile in the data folder), then the bridge and its Java engine
+pkill -f -- "--user-data-dir=.*OpenSpoty/browser" 2>/dev/null
+pkill -f -- "$INSTALL/app/" 2>/dev/null
+kill "$BRIDGE" 2>/dev/null
+sleep 2
+rm -rf "$INSTALL/app"
+cp -a "$NEW/app" "$INSTALL/app"
+cp -a "$NEW/openspoty" "$INSTALL/openspoty"
+for f in LEGGIMI.txt README.txt LICENSE.txt openspoty.png; do [ -f "$NEW/$f" ] && cp -a "$NEW/$f" "$INSTALL/$f"; done
+nohup "$INSTALL/openspoty" >/dev/null 2>&1 &
+"""
 
 # runs on its own once the bridge is gone: swaps the folder, starts the app again
 UPDATER = r"""

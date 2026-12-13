@@ -1,0 +1,36 @@
+OpenSpoty per Linux (64 bit, x86_64)
+====================================
+
+1. Estrai l'archivio in una cartella (per esempio ~/OpenSpoty):
+       tar xzf OpenSpoty-Linux.tar.gz -C ~
+2. Avvia ~/OpenSpoty/openspoty (doppio clic, oppure dal terminale).
+   Al primo avvio OpenSpoty compare anche nel menu delle applicazioni.
+3. Si apre in una finestra sua se hai Chrome, Chromium, Brave o Edge;
+   altrimenti nel browser predefinito.
+
+La libreria sta in ~/.local/share/OpenSpoty.
+La prima volta che separi un brano in tracce, OpenSpoty scarica il separatore
+(circa 1,5 GB, una volta sola).
+
+Aggiornamenti: quando ne esce uno nuovo compare "Aggiornamento disponibile"
+in alto nell'app; tocca Aggiorna e si riavvia da solo.
+
+Telefono: installa OpenSpoty.apk da
+https://github.com/Jacoposchenetti/OpenSpoty/releases/latest
+e apri la sincronizzazione su entrambi i dispositivi (stessa rete Wi-Fi).
+Sul PC trovi indirizzo HTTPS, PIN di 12 cifre e impronta SHA-256; inseriscili
+sul telefono. Se il firewall è attivo (ufw), consenti le porte 8777 e 8778
+sulla rete di casa.
+
+------------------------------------------------------------------------------
+
+OpenSpoty for Linux (64-bit, x86_64)
+
+1. Extract the archive into a folder:  tar xzf OpenSpoty-Linux.tar.gz -C ~
+2. Run ~/OpenSpoty/openspoty. The first run adds OpenSpoty to the app menu.
+3. It opens in a window of its own with Chrome, Chromium, Brave or Edge;
+   otherwise in your default browser.
+
+Your library is in ~/.local/share/OpenSpoty. Splitting a song into stems the
+first time downloads the separator (about 1.5 GB, once). Updates install
+themselves from "Update available" at the top of the app.

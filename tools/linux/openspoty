@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# OpenSpoty for Linux, from the unpacked package (the twin of OpenSpoty.exe on Windows).
+# Starts the bridge (the bundled Python) unless it is already running, opens the app in a
+# window of its own (Chrome / Chromium / Brave / Edge in app mode, or the default browser),
+# and stops the bridge when that window closes. "--background" = only the bridge.
+# The first time it also adds OpenSpoty to the applications menu.
+set -u
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+HOME_APP="$ROOT/app"
+PORT="${OPENSPOTY_PORT:-8777}"
+DATA="${OPENSPOTY_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/OpenSpoty}"
+LIBRARY="$DATA/library"
+LOG="$DATA/bridge.log"
+URL="http://127.0.0.1:$PORT/"
+mkdir -p "$DATA" "$LIBRARY"
+
+up() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fs -m 1 "${URL}api/ping" >/dev/null 2>&1
+  else
+    "$HOME_APP/python/bin/python3" -c "import urllib.request,sys;urllib.request.urlopen(sys.argv[1],timeout=1)" "${URL}api/ping" >/dev/null 2>&1
+  fi
+}
+
+say() {
+  # a message the user sees: a dialog if there is one, else the terminal
+  if command -v zenity >/dev/null 2>&1; then zenity --error --title=OpenSpoty --text="$1" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then kdialog --title OpenSpoty --error "$1" 2>/dev/null
+  elif command -v notify-send >/dev/null 2>&1; then notify-send OpenSpoty "$1"
+  fi
+  echo "$1" >&2
+}
+
+BRIDGE=""
+if ! up; then
+  OPENSPOTY_HOME="$HOME_APP" STEMKIT_APP_DIR="$HOME_APP" STEMKIT_DATA_DIR="$DATA" STEMKIT_MOBILE_DIR="$LIBRARY" \
+  STEMKIT_BRIDGE_PORT="$PORT" PYTHONIOENCODING=utf-8 PYTHONUTF8=1 \
+    "$HOME_APP/python/bin/python3" -u "$HOME_APP/bridge/stemkit_bridge.py" >"$LOG" 2>&1 &
+  BRIDGE=$!
+  for _ in $(seq 60); do
+    up && break
+    kill -0 "$BRIDGE" 2>/dev/null || break
+    sleep 0.5
+  done
+  if ! up; then
+    say "OpenSpoty non è riuscito a partire.
+
+$(tail -c 1500 "$LOG" 2>/dev/null)"
+    kill "$BRIDGE" 2>/dev/null
+    exit 1
+  fi
+fi
+stop_bridge() { [ -n "$BRIDGE" ] && kill "$BRIDGE" 2>/dev/null; }
+
+if [ "${1:-}" = "--background" ]; then
+  [ -n "$BRIDGE" ] && wait "$BRIDGE"
+  exit 0
+fi
+
+# the first time: OpenSpoty in the applications menu (the menu entry follows the folder if it moves)
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$APPS"
+cat >"$APPS/openspoty.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=OpenSpoty
+Comment=Musica, tracce separate, accordi e testi
+Exec="$ROOT/openspoty"
+Icon=$ROOT/openspoty.png
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=OpenSpoty
+EOF
+
+# a window of its own: a Chromium browser in app mode, with a profile of its own
+for b in google-chrome google-chrome-stable chromium chromium-browser brave-browser microsoft-edge microsoft-edge-stable vivaldi; do
+  if command -v "$b" >/dev/null 2>&1; then
+    "$b" --app="$URL" --user-data-dir="$DATA/browser" --class=OpenSpoty \
+      --no-first-run --no-default-browser-check --disable-extensions --disable-sync \
+      --autoplay-policy=no-user-gesture-required >/dev/null 2>&1
+    # our own profile: the browser lives as long as the window
+    stop_bridge
+    exit 0
+  fi
+done
+# a Flatpak Chromium
+for f in com.google.Chrome org.chromium.Chromium com.brave.Browser; do
+  if command -v flatpak >/dev/null 2>&1 && flatpak info "$f" >/dev/null 2>&1; then
+    flatpak run "$f" --app="$URL" --user-data-dir="$DATA/browser-$f" --no-first-run --no-default-browser-check >/dev/null 2>&1
+    stop_bridge
+    exit 0
+  fi
+done
+# otherwise the default browser; the bridge keeps running (close it from the terminal, or log out)
+xdg-open "$URL" >/dev/null 2>&1 || say "Apri $URL nel browser."
+[ -n "$BRIDGE" ] && wait "$BRIDGE"
+exit 0

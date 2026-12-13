@@ -169,7 +169,7 @@ class Engine:
         self.waiting: dict[int, dict] = {}
 
     def _start(self):
-        java = str(HOME / "java" / "bin" / "java.exe") if HOME else shutil.which("java")
+        java = str(HOME / "java" / "bin" / f"java{sb.EXE}") if HOME else shutil.which("java")
         if not java:
             raise RuntimeError("Java non trovato sul PC")
         if not ENGINE_LIB.is_dir():
@@ -431,7 +431,10 @@ def cancel_split(all_: bool) -> None:
     if s:
         s.cancelled = True
         if s.proc and s.proc.poll() is None:
-            subprocess.run(["taskkill", "/pid", str(s.proc.pid), "/T", "/F"], capture_output=True, **sb.no_window())
+            if sb.IS_WIN:
+                subprocess.run(["taskkill", "/pid", str(s.proc.pid), "/T", "/F"], capture_output=True, **sb.no_window())
+            else:
+                s.proc.kill()
 
 
 def split_worker() -> None:
@@ -603,6 +606,7 @@ def serve_app(h, path: str) -> None:
     if f.name == "index.html":
         flags = ("window.__STEMKIT_DESKTOP__=1"
                  + (";window.__OPENSPOTY_PORTABLE__=1" if HOME else "")
+                 + (";window.__OPENSPOTY_OS__=" + json.dumps("windows" if sb.IS_WIN else "linux") if HOME else "")
                  + ";(function(){const t=" + json.dumps(sb.LOCAL_UI_TOKEN) + ";"
                  + "const f=window.fetch.bind(window);window.fetch=(i,o={})=>{"
                  + "const u=i instanceof Request?i.url:i;let x;try{x=new URL(u,location.href)}"
