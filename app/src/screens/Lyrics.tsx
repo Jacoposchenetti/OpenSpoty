@@ -1,5 +1,5 @@
-import { Check, ChevronDown, EllipsisVertical, Guitar, Pencil, Minus, Pause, Play, Plus, RotateCcw, SlidersHorizontal, SlidersVertical, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, EllipsisVertical, Guitar, Pencil, Minus, Pause, Play, Plus, RotateCcw, SlidersHorizontal, SlidersVertical, X } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useCardColour } from './LyricsCard'
 import { SplitJob } from '../components/SplitJob'
 import { ChordDiagramSheet } from './ChordDiagram'
@@ -17,13 +17,15 @@ import {
   QUALITIES,
   shownChord,
   withAdds,
+  type Anchor,
+  type Block,
   type ChordData,
   type ChordSeg,
   type Display
 } from '../lib/chords'
 import { errMsg } from '../lib/format'
 import { alignLyrics, getLyrics, type Lyrics } from '../lib/lyrics'
-import { applyLineEdits, toggleBreak, type Word } from '../lib/lyricEdits'
+import { applyLineEdits, toggleBreak } from '../lib/lyricEdits'
 import { nameParts } from '../lib/media'
 import { usePlayback } from '../playback'
 import { useStore } from '../store'
@@ -68,7 +70,8 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
   const [diagram, setDiagram] = useState<ChordSeg | null>(null)
   const [editMode, setEditMode] = useState<'off' | 'chords' | 'lines'>('off')
   const [moving, setMoving] = useState<ChordSeg | null>(null)
-  const [adding, setAdding] = useState<Word | null>(null)
+  // a new chord: over a word, in a row you made (its order), or in a row the app made (by time)
+  const [adding, setAdding] = useState<{ t: number; line?: string; at?: number; row?: string; i?: number } | null>(null)
   const [showTempo, setShowTempo] = useState(false)
   const [cur, setCur] = useState({ line: -1, chord: -1 })
   const [aligning, setAligning] = useState<{ pct: number; downloading: boolean } | null>(null)
@@ -78,11 +81,15 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
   // px per second of song: by default the song's own pace (worked out below); one you set stays for this song
   const mySpeed = Number(pref(`scroll-speed:${songId}`, '0')) || 0
   const [scrollSpeed, setScrollSpeed] = useState(mySpeed || 30)
+  // the song's own pace: the middle of the bar (from a quarter of it to nearly twice)
+  const [pace, setPace] = useState(30)
+  const ratio = scrollSpeed / pace
   const [scrollMenu, setScrollMenu] = useState(false)
-  const setScroll = (v: number) => {
-    const x = Math.max(5, Math.min(120, Math.round(v / 5) * 5))
-    setScrollSpeed(x)
-    setPref(`scroll-speed:${songId}`, String(x))
+  const setScroll = (r: number) => {
+    const x = Math.max(0.25, Math.min(1.75, Math.round(r * 20) / 20))
+    const px = Math.round(x * pace * 10) / 10
+    setScrollSpeed(px)
+    setPref(`scroll-speed:${songId}`, x === 1 ? '0' : String(px)) // at 100% it follows the song's pace again
   }
   const pickScroll = (m: 'follow' | 'auto') => (setScrollMode(m), setPref('scroll-mode', m), setScrollMenu(false))
   const [alignErr, setAlignErr] = useState<string | null>(null)
@@ -122,9 +129,12 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showChords])
 
-  const { segs, keyOf } = useMemo(
-    () => (chords ? withAdds(applyEdits(chords.segments, song.chordEdits), song.chordAdds) : { segs: [] as ChordSeg[], keyOf: new Map<ChordSeg, string>() }),
-    [chords, song.chordEdits, song.chordAdds]
+  const { segs, keyOf, anchors } = useMemo(
+    () =>
+      chords
+        ? withAdds(applyEdits(chords.segments, song.chordEdits), song.chordAdds, song.chordPlace)
+        : { segs: [] as ChordSeg[], keyOf: new Map<ChordSeg, string>(), anchors: new Map<ChordSeg, Anchor>() },
+    [chords, song.chordEdits, song.chordAdds, song.chordPlace]
   )
   const key = useMemo(() => (chords ? detectKey(segs, chords.duration) : null), [segs, chords])
   const pitch = Math.round(pb.mix.pitch ?? 0)
@@ -135,17 +145,10 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rawLines, song.lyricBreaks, song.lyricJoins, chords]
   )
-  // the chords put over a word by hand (moved, or added)
-  const place = useMemo(() => {
-    const m = new Map<ChordSeg, { line: string; at: number }>()
-    for (const [c, k] of keyOf) {
-      const add = k.startsWith('+') ? song.chordAdds?.find((a) => `+${a.id}` === k) : undefined
-      const p = add ? { line: add.line, at: add.at } : song.chordPlace?.[k]
-      if (p) m.set(c, p)
-    }
-    return m
-  }, [keyOf, song.chordAdds, song.chordPlace])
-  const blocks = useMemo(() => (showChords && chords && lines?.length ? layout(lines, segs, chords.duration, place) : null), [showChords, chords, lines, segs, place])
+  const blocks = useMemo(
+    () => (showChords && chords && lines?.length ? layout(lines, segs, chords.duration, anchors, song.chordRows) : null),
+    [showChords, chords, lines, segs, anchors, song.chordRows]
+  )
 
   // follow the song: the line being sung and the chord being played
   useEffect(() => {
@@ -163,7 +166,10 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
         const lineChanged = !last.startsWith(`${line}:`)
         last = now
         setCur({ line, chord })
-        if (scrollMode === 'follow' && (lineChanged || !lines?.length)) {
+        if (scrollMode === 'follow' && line < 0 && lines?.some((l) => l.words.length)) {
+          // the instrumental start: from the top, until the words begin
+          if (lineChanged) box.current?.scrollTo({ top: 0, behavior: 'smooth' })
+        } else if (scrollMode === 'follow' && (lineChanged || !lines?.length)) {
           const el =
             box.current?.querySelector<HTMLElement>(`[data-i="${Math.max(0, line)}"]`) ??
             box.current?.querySelector<HTMLElement>(`[data-c="${Math.max(0, chord)}"]`)
@@ -176,27 +182,53 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
     return () => cancelAnimationFrame(raf)
   }, [lines, segs, pb, scrollMode])
 
-  // automatic: the whole text (all lit) moves up at a steady speed while the song plays;
-  // a jump in the song (the bar dragged, ±) brings the words of that moment to the middle
+  // automatic: the whole text (all lit) moves up at a steady speed while the song plays. Where the song is
+  // sits a third of the way down: above it the words already gone, below the ones to come. At the start
+  // (the instrumental part) the text waits until the music gets there; a jump in the song (the bar
+  // dragged, ±) brings the words of that moment there
   useEffect(() => {
     if (scrollMode !== 'auto') return
+    const READ = 1 / 3
     let raf = 0
     let prev = performance.now()
     let acc = 0
     let lastPos = pb.position()
     // after a jump the steady scroll waits for the smooth one (moving the text now would stop it)
     let holdUntil = 0
+    /** where the music is in the text at time t (px from the top of the text): between the timed lines
+       (or the chords, with no words), from the very top at 0 s */
+    const placeAt = (t: number): number | null => {
+      const b = box.current
+      if (!b) return null
+      const top = b.getBoundingClientRect().top - b.scrollTop
+      const pts: Array<{ t: number; y: number }> = [{ t: 0, y: 0 }]
+      const timed = lines?.some((l) => l.words.length)
+      for (const el of b.querySelectorAll<HTMLElement>(timed ? '[data-i]' : '[data-c]')) {
+        const at = timed ? lines?.[Number(el.dataset.i)]?.t : segs[Number(el.dataset.c)]?.[0]
+        if (at !== undefined) pts.push({ t: at, y: el.getBoundingClientRect().top - top })
+      }
+      pts.sort((x, y) => x.t - y.t)
+      if (pts.length < 2) return null
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1]
+        const c = pts[k]
+        if (t <= c.t) return a.y + (c.t > a.t ? ((t - a.t) / (c.t - a.t)) * (c.y - a.y) : 0)
+      }
+      return pts[pts.length - 1].y
+    }
     const jumpTo = (t: number) => {
-      let line = -1
-      if (lines) for (let k = 0; k < lines.length && lines[k].t <= t + 0.15; k++) line = k
-      let chord = -1
-      for (let k = 0; k < segs.length && segs[k][0] <= t + 0.15; k++) chord = k
-      const el =
-        (lines?.length ? box.current?.querySelector<HTMLElement>(`[data-i="${Math.max(0, line)}"]`) : null) ??
-        box.current?.querySelector<HTMLElement>(`[data-c="${Math.max(0, chord)}"]`)
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      const b = box.current
+      const y = placeAt(t)
+      if (b && y !== null) b.scrollTo({ top: Math.max(0, y - b.clientHeight * READ), behavior: 'smooth' })
       holdUntil = performance.now() + 700
       acc = 0
+    }
+    // the start: still until the music reaches a third of the screen
+    const waiting = (pos: number) => {
+      const b = box.current
+      if (!b || b.scrollTop > 2) return false
+      const y = placeAt(pos)
+      return y !== null && y < b.clientHeight * READ
     }
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - prev) / 1000)
@@ -205,7 +237,7 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
       const expected = lastPos + (pb.playing ? dt * (pb.mix.speed ?? 1) : 0)
       if (Math.abs(pos - expected) > 1.5) jumpTo(pos)
       lastPos = pos
-      if (pb.playing && box.current && now >= holdUntil) {
+      if (pb.playing && box.current && now >= holdUntil && !waiting(pos)) {
         acc += scrollSpeed * dt * (pb.mix.speed ?? 1) // at 80% the song (and the words) go slower
         const step = Math.floor(acc)
         if (step) {
@@ -224,7 +256,7 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
 
   // the song's pace: how far the words go on screen from the first timed line to the last, over their time
   useEffect(() => {
-    if (scrollMode !== 'auto' || mySpeed || !lines || lines.length < 2) return
+    if (scrollMode !== 'auto' || !lines || lines.length < 2) return
     const t0 = window.setTimeout(() => {
       const els = [...(box.current?.querySelectorAll<HTMLElement>('[data-i]') ?? [])]
       if (els.length < 2) return
@@ -234,7 +266,10 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
       const b = lines[Number(last.dataset.i)]?.t
       if (a === undefined || b === undefined || b - a < 10) return
       const pace = (last.offsetTop - first.offsetTop) / (b - a)
-      if (pace > 0) setScrollSpeed(Math.max(5, Math.min(120, Math.round(pace * 10) / 10)))
+      if (pace <= 0) return
+      const p = Math.max(5, Math.min(120, Math.round(pace * 10) / 10))
+      setPace(p)
+      if (!mySpeed) setScrollSpeed(p)
     }, 300) // after the words (and chords) are laid out
     return () => clearTimeout(t0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,11 +279,10 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
     setShowChords(!showChords)
     setPref('chords', showChords ? '0' : '1')
   }
-  const currentChord = segs[cur.chord]
-  // the chord playing lights up where it is being played: in the current line (or its own row)
-  const chordSpan = (c: ChordSeg, here = true) => (
+  // the chords stay as they are while the song plays (no lighting up)
+  const chordSpan = (c: ChordSeg) => (
     <span
-      className={`cc ${here && c === currentChord ? 'now' : ''} ${c[2] < 0.45 ? 'unsure' : ''}`}
+      className={`cc ${c[2] < 0.45 ? 'unsure' : ''}`}
       onClick={(e) => {
         e.stopPropagation()
         if (editMode === 'chords') setEditing(c)
@@ -267,14 +301,87 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
       const next = toggleBreak(w, w === line.words[0], song.lyricBreaks ?? {}, song.lyricJoins ?? [])
       store.updateSong(song.id, { lyricBreaks: next.breaks, lyricJoins: next.joins })
     } else if (editMode === 'chords') {
-      if (moving) {
-        const k = keyOf.get(moving)
-        if (k?.startsWith('+')) store.updateSong(song.id, { chordAdds: (song.chordAdds ?? []).map((a) => (`+${a.id}` === k ? { ...a, line: w.orig, at: w.oat, t: w.t } : a)) })
-        else if (k) store.updateSong(song.id, { chordPlace: { ...(song.chordPlace ?? {}), [k]: { line: w.orig, at: w.oat } } })
-        setMoving(null)
-      } else setAdding(w)
+      if (moving) moveTo({ line: w.orig, at: w.oat }, w.t)
+      else setAdding({ t: w.t, line: w.orig, at: w.oat })
     }
   }
+  // the chord being moved goes there: over a word, in a row you made, or (a row the app made) at that time
+  const moveTo = (a: Anchor, t: number) => {
+    const k = moving && keyOf.get(moving)
+    setMoving(null)
+    if (!k) return
+    if (k.startsWith('+'))
+      store.updateSong(song.id, {
+        chordAdds: (song.chordAdds ?? []).map((x) => (`+${x.id}` === k ? { id: x.id, label: x.label, t, ...a } : x))
+      })
+    else store.updateSong(song.id, { chordPlace: { ...(song.chordPlace ?? {}), [k]: a.line !== undefined || a.row !== undefined ? a : { t } } })
+  }
+  // a row of chords only: "+" adds one at its end (or the chord being moved goes there)
+  const rowPlus = (b: Extract<Block, { kind: 'chords' }>) => {
+    const lastT = b.chords[b.chords.length - 1]?.[0]
+    if (b.row) {
+      const i = b.chords.reduce((m, c) => Math.max(m, anchors.get(c)?.i ?? 0), 0) + 1
+      const t = lastT ?? rowTime(b.after)
+      if (moving) moveTo({ row: b.row, i }, t)
+      else setAdding({ t, row: b.row, i })
+    } else {
+      // a row the app made: the new chord sounds just after its last one
+      const t = (lastT ?? b.t) + 0.05
+      if (moving) moveTo({ t }, t)
+      else setAdding({ t })
+    }
+  }
+  // when a row you made sounds: right after the line it follows
+  const rowTime = (after: string) => {
+    if (!after || !lines?.length) return 0
+    const l = lines.find((x) => x.words.some((w) => w.orig === after)) ?? lines.find((x) => x.t.toFixed(2) === after)
+    return (l?.t ?? 0) + 0.01
+  }
+  const newRow = (after: string) => store.updateSong(song.id, { chordRows: [...(song.chordRows ?? []), { id: Date.now().toString(36), after }] })
+  const dropRow = (id: string) =>
+    store.updateSong(song.id, {
+      chordRows: (song.chordRows ?? []).filter((r) => r.id !== id),
+      // its chords: the added ones go, the moved ones go back where they were heard
+      chordAdds: (song.chordAdds ?? []).filter((a) => a.row !== id),
+      chordPlace: Object.fromEntries(Object.entries(song.chordPlace ?? {}).filter(([, a]) => a.row !== id))
+    })
+  // the places a row of chords can be: before the words, then after each original line
+  const slots = useMemo(() => ['', ...(rawLines ?? []).map((l) => l.t.toFixed(2))], [rawLines])
+  /** a whole row of chords one line up or down; a row the app made becomes one of yours, with its chords */
+  const moveRow = (b: Extract<Block, { kind: 'chords' }>, dir: -1 | 1) => {
+    const target = slots[slots.indexOf(b.after) + dir]
+    if (target === undefined) return
+    if (b.row) {
+      store.updateSong(song.id, { chordRows: (song.chordRows ?? []).map((r) => (r.id === b.row ? { ...r, after: target } : r)) })
+      return
+    }
+    const id = Date.now().toString(36)
+    const place = { ...(song.chordPlace ?? {}) }
+    let adds = song.chordAdds ?? []
+    b.chords.forEach((c, i) => {
+      const k = keyOf.get(c)
+      if (!k) return
+      if (k.startsWith('+')) adds = adds.map((a) => (`+${a.id}` === k ? { id: a.id, label: a.label, t: a.t, row: id, i } : a))
+      else place[k] = { row: id, i }
+    })
+    store.updateSong(song.id, { chordRows: [...(song.chordRows ?? []), { id, after: target }], chordPlace: place, chordAdds: adds })
+  }
+  /** a copy of a row of chords right under it (a part played again): a row of yours with the same chords */
+  const copyRow = (b: Extract<Block, { kind: 'chords' }>) => {
+    const id = Date.now().toString(36)
+    const rows = [...(song.chordRows ?? [])]
+    const at = b.row ? rows.findIndex((r) => r.id === b.row) + 1 : rows.length
+    rows.splice(at > 0 ? at : rows.length, 0, { id, after: b.after })
+    const copies = b.chords.map((c, i) => ({ id: `${id}${i}`, label: c[1], t: c[0] + 0.001 * (i + 1), row: id, i }))
+    // a row the app made comes before the rows of yours after the same line: the copy goes first among them
+    if (!b.row) {
+      rows.splice(rows.length - 1, 1)
+      const first = rows.findIndex((r) => r.after === b.after)
+      rows.splice(first < 0 ? rows.length : first, 0, { id, after: b.after })
+    }
+    store.updateSong(song.id, { chordRows: rows, chordAdds: [...(song.chordAdds ?? []), ...copies] })
+  }
+  const editChords = editMode === 'chords'
   // the words of a piece of a line, each one tappable while editing
   const wordsOf = (text: string, from: number, li: number): React.ReactNode => {
     if (editMode === 'off') return text
@@ -334,23 +441,25 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
         <span className="scroll-label">{tr('Scorrimento')}</span>
         {scrollMode === 'auto' ? (
           <>
-            <button className="step-btn" onClick={() => setScroll(scrollSpeed - 5)} disabled={scrollSpeed <= 5} aria-label={tr('Più lento')}>
+            <button className="step-btn" onClick={() => setScroll(ratio - 0.1)} disabled={ratio <= 0.26} aria-label={tr('Più lento')}>
               <Minus />
             </button>
             <input
               type="range"
-              min={5}
-              max={120}
-              step={5}
-              value={scrollSpeed}
+              min={0.25}
+              max={1.75}
+              step={0.05}
+              value={Math.max(0.25, Math.min(1.75, ratio))}
               onChange={(e) => setScroll(Number(e.target.value))}
               aria-label={tr('Velocità dello scorrimento')}
             />
-            <button className="step-btn" onClick={() => setScroll(scrollSpeed + 5)} disabled={scrollSpeed >= 120} aria-label={tr('Più veloce')}>
+            <button className="step-btn" onClick={() => setScroll(ratio + 0.1)} disabled={ratio >= 1.74} aria-label={tr('Più veloce')}>
               <Plus />
             </button>
-            {/* 1..24: one step of the buttons each */}
-            <span className="scroll-value">{Math.round(scrollSpeed / 5)}</span>
+            {/* 100% = the song's own pace; a tap brings it back there */}
+            <button className="scroll-value" onClick={() => setScroll(1)} aria-label={tr('Velocità della canzone')}>
+              {Math.round(ratio * 100)}%
+            </button>
           </>
         ) : (
           <span className="scroll-follow">{tr('Segue il testo')}</span>
@@ -402,8 +511,8 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
                 {editMode === 'lines'
                   ? tr('Tocca una parola per andare a capo prima di lei; tocca la prima parola di una riga per unirla a quella sopra.')
                   : moving
-                    ? tr('Tocca la parola dove mettere {chord}.', { chord: chordName(moving[1], d) })
-                    : tr('Tocca un accordo per cambiarlo o spostarlo, una parola per aggiungerne uno.')}
+                    ? tr('Tocca la parola (o il + di una riga di accordi) dove mettere {chord}.', { chord: chordName(moving[1], d) })
+                    : tr('Tocca un accordo per cambiarlo o spostarlo, una parola per aggiungerne uno. Con «+ Accordi» aggiungi una riga di soli accordi.')}
                 {moving && (
                   <button className="link-btn small" onClick={() => setMoving(null)}>
                     {tr('Annulla')}
@@ -490,15 +599,63 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
           </div>
         )}
 
+        {blocks && editChords && (
+          <button className="row-add" onClick={() => newRow('')}>
+            <Plus /> {tr('Accordi')}
+          </button>
+        )}
         {blocks
           ? blocks.map((b, k) =>
               b.kind === 'chords' ? (
-                <div key={k} className="chord-row" data-c={segs.indexOf(b.chords[0])} onClick={() => seek(b.t)}>
-                  {b.chords.map((c, j) => (
-                    <span key={j}>{chordSpan(c, !lines?.[cur.line] || lines[cur.line].t <= b.t)}</span>
-                  ))}
-                </div>
+                // a row you made with no chords yet shows only while editing
+                (b.chords.length > 0 || editChords) && (
+                  <div key={k} className={`chord-row ${b.row ? 'mine' : ''}`} data-c={b.chords.length ? segs.indexOf(b.chords[0]) : undefined} onClick={() => b.chords.length && seek(b.t)}>
+                    {b.chords.map((c, j) => (
+                      <span key={j}>{chordSpan(c)}</span>
+                    ))}
+                    {editChords && (
+                      <>
+                        <button
+                          className="row-plus"
+                          onClick={(e) => (e.stopPropagation(), rowPlus(b))}
+                          aria-label={moving ? tr('Metti qui {chord}', { chord: chordName(moving[1], d) }) : tr('Aggiungi un accordo a questa riga')}
+                        >
+                          <Plus />
+                        </button>
+                        {b.chords.length > 0 && (
+                          <>
+                            <button className="row-x" onClick={(e) => (e.stopPropagation(), copyRow(b))} aria-label={tr('Duplica la riga di accordi')}>
+                              <Copy />
+                            </button>
+                            <button
+                              className="row-x"
+                              disabled={slots.indexOf(b.after) <= 0}
+                              onClick={(e) => (e.stopPropagation(), moveRow(b, -1))}
+                              aria-label={tr('Sposta la riga di accordi in su')}
+                            >
+                              <ArrowUp />
+                            </button>
+                            <button
+                              className="row-x"
+                              disabled={slots.indexOf(b.after) < 0 || slots.indexOf(b.after) >= slots.length - 1}
+                              onClick={(e) => (e.stopPropagation(), moveRow(b, 1))}
+                              aria-label={tr('Sposta la riga di accordi in giù')}
+                            >
+                              <ArrowDown />
+                            </button>
+                          </>
+                        )}
+                        {b.row && (
+                          <button className="row-x" onClick={(e) => (e.stopPropagation(), dropRow(b.row!))} aria-label={tr('Togli questa riga di accordi')}>
+                            <X />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )
               ) : (
+                <Fragment key={k}>
                 <button
                   key={k}
                   data-i={b.index}
@@ -508,11 +665,18 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
                 >
                   {b.parts.map((p, j) => (
                     <span key={j} className="cp">
-                      {p.chord ? chordSpan(p.chord, b.index === cur.line) : <span className="cc none">{' '}</span>}
+                      {p.chord ? chordSpan(p.chord) : <span className="cc none">{' '}</span>}
                       <span className="ct">{wordsOf(p.text, b.start[j], b.index)}</span>
                     </span>
                   ))}
                 </button>
+                {/* while editing: a row of chords only can go after this line (an instrumental part) */}
+                {editChords && lines?.[b.index + 1]?.words[0]?.orig !== b.key && (
+                  <button className="row-add" onClick={() => newRow(b.key)}>
+                    <Plus /> {tr('Accordi')}
+                  </button>
+                )}
+                </Fragment>
               )
             )
           : showChords && chords && (
@@ -626,7 +790,7 @@ export function LyricsView({ songId, onClose }: { songId: string; onClose: () =>
           onSave={(label) => {
             if (label) {
               const id = Date.now().toString(36)
-              store.updateSong(song.id, { chordAdds: [...(song.chordAdds ?? []), { id, label, t: adding.t, line: adding.orig, at: adding.oat }] })
+              store.updateSong(song.id, { chordAdds: [...(song.chordAdds ?? []), { id, label, ...adding }] })
             }
             setAdding(null)
           }}

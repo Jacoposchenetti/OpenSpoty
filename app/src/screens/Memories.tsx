@@ -1,7 +1,7 @@
-import { ChevronDown, ChevronLeft, ChevronRight, MapPin, Pause, Play, Volume2, VolumeX } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, EllipsisVertical, EyeOff, MapPin, Pause, Play, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useBackHandler } from '../components/ui'
+import { Sheet, useBackHandler } from '../components/ui'
 import { localeTag, t } from '../lib/i18n'
 import { nameParts } from '../lib/media'
 import { fileUrl } from '../lib/storage'
@@ -11,6 +11,34 @@ import { useStore } from '../store'
 
 /* "I tuoi ricordi" (Home): every memory photo of every song, like an album to leaf
    through, oldest first; while you look at a photo its song plays in the background. */
+
+/* ------------------------------------------------------------ shown on Home or not (⋮ of the section, Profilo) */
+
+const HOME_KEY = 'stemkit:memories-home-hidden'
+const homeSubs = new Set<() => void>()
+let homeHidden = (() => {
+  try {
+    return localStorage.getItem(HOME_KEY) === '1'
+  } catch {
+    return false
+  }
+})()
+
+export function setMemoriesOnHome(show: boolean) {
+  homeHidden = !show
+  try {
+    localStorage.setItem(HOME_KEY, show ? '0' : '1')
+  } catch {
+    /* private mode */
+  }
+  homeSubs.forEach((f) => f())
+}
+
+export const useMemoriesOnHome = () =>
+  useSyncExternalStore(
+    (f) => (homeSubs.add(f), () => homeSubs.delete(f)),
+    () => !homeHidden
+  )
 
 interface Memory {
   photo: SongPhoto
@@ -31,18 +59,33 @@ function useMemories(): Memory[] {
 
 export function MemoriesShelf() {
   const memories = useMemories()
+  const onHome = useMemoriesOnHome()
   const [open, setOpen] = useState<number | null>(null)
-  if (!memories.length) return null
+  const [menu, setMenu] = useState(false)
+  if (!memories.length || !onHome) return null
   // the shelf shows the latest ones
   const latest = memories.map((m, i) => ({ m, i })).reverse().slice(0, 12)
   return (
     <>
       <div className="q-head concerts-head">
         <span>{t('I tuoi ricordi')}</span>
-        <button className="link" onClick={() => setOpen(0)}>
-          {t('Sfoglia l’album')}
-        </button>
+        <span className="shelf-actions">
+          <button className="link" onClick={() => setOpen(0)}>
+            {t('Sfoglia l’album')}
+          </button>
+          <button className="icon-btn" onClick={() => setMenu(true)} aria-label={t('Opzioni dei ricordi')}>
+            <EllipsisVertical />
+          </button>
+        </span>
       </div>
+      {menu && (
+        <Sheet title={t('I tuoi ricordi')} onClose={() => setMenu(false)}>
+          <button onClick={() => (setMemoriesOnHome(false), setMenu(false))}>
+            <EyeOff /> {t('Nascondi dalla Home')}
+            <small className="muted block">{t('Lo rimetti dal Profilo.')}</small>
+          </button>
+        </Sheet>
+      )}
       <div className="recent">
         {latest.map(({ m, i }) => (
           <button key={m.photo.file} className="recent-item" onClick={() => setOpen(i)}>

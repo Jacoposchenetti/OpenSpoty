@@ -7,6 +7,7 @@ import { setProfile, useProfile } from '../lib/profile'
 import { useStore } from '../store'
 import { SyncButton, SyncSheet } from '../components/SyncSheet'
 import { setMemoriesHidden, useMemoriesHidden } from './Photos'
+import { setMemoriesOnHome, useMemoriesOnHome } from './Memories'
 
 /* Profilo: name (also used in Jams), where you are, language, and a QR code
    friends scan to download the app. */
@@ -21,6 +22,7 @@ export function ProfilePage() {
   const [place, setPlace] = useState(profile.location)
   const [syncOpen, setSyncOpen] = useState(false)
   const memoriesHidden = useMemoriesHidden()
+  const memoriesOnHome = useMemoriesOnHome()
   const svg = useMemo(() => {
     const q = qrcode(0, 'M')
     q.addData(DOWNLOAD)
@@ -76,6 +78,20 @@ export function ProfilePage() {
           <small className="muted">
             {memoriesHidden ? t('Nascoste: le foto delle canzoni non compaiono sul player.') : t('Visibili: le foto delle canzoni compaiono sul player.')}
           </small>
+        </span>
+      </div>
+      <div className="field">
+        <span>{t('Album dei ricordi')}</span>
+        <span className="profile-sync">
+          <button
+            className={`icon-btn eye-toggle ${memoriesOnHome ? 'on' : ''}`}
+            onClick={() => setMemoriesOnHome(!memoriesOnHome)}
+            aria-label={memoriesOnHome ? t('Nascondi l’album dei ricordi dalla Home') : t('Mostra l’album dei ricordi nella Home')}
+            aria-pressed={memoriesOnHome}
+          >
+            {memoriesOnHome ? <Eye /> : <EyeOff />}
+          </button>
+          <small className="muted">{memoriesOnHome ? t('Visibile: «I tuoi ricordi» compare nella Home.') : t('Nascosto: «I tuoi ricordi» non compare nella Home.')}</small>
         </span>
       </div>
       <label className="field">

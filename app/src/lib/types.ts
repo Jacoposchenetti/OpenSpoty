@@ -73,9 +73,12 @@ export interface Song {
   chordEdits?: Record<string, string>
   /** chords put over another word by hand: the chord's key (its start "12.34", or "+<id>" for one
      added) -> the original lyric line (its start "56.78") and where the word starts in it */
-  chordPlace?: Record<string, { line: string; at: number }>
-  /** chords added by hand over a word: label (BTC style, "A:min7"), when (worked out from the word), where */
-  chordAdds?: Array<{ id: string; label: string; t: number; line: string; at: number }>
+  chordPlace?: Record<string, { line?: string; at?: number; row?: string; i?: number; t?: number }>
+  /** chords added by hand: label (BTC style, "A:min7"), when (worked out from where it is), and where:
+     over a word (line + at), in a row of chords you made (row + its order i), or only by time */
+  chordAdds?: Array<{ id: string; label: string; t: number; line?: string; at?: number; row?: string; i?: number }>
+  /** rows of chords only, made by hand (instrumental parts): each after an original lyric line ('' = before the words) */
+  chordRows?: Array<{ id: string; after: string }>
   /** where the lyric lines break, changed by hand: original line start -> words starting a new line;
      joins: original lines joined with the next one */
   lyricBreaks?: Record<string, number[]>

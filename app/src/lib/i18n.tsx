@@ -24,6 +24,23 @@ function detectLanguage(): Language {
 let currentLanguage = detectLanguage()
 
 const en: Record<string, string> = {
+  "Opzioni dei ricordi": 'Memories options',
+  "Nascondi dalla Home": 'Hide from Home',
+  "Lo rimetti dal Profilo.": 'You can bring it back from your Profile.',
+  "Album dei ricordi": 'Memories album',
+  "Nascondi l’album dei ricordi dalla Home": 'Hide the memories album from Home',
+  "Mostra l’album dei ricordi nella Home": 'Show the memories album on Home',
+  "Visibile: «I tuoi ricordi» compare nella Home.": 'Shown: “Your memories” appears on Home.',
+  "Nascosto: «I tuoi ricordi» non compare nella Home.": 'Hidden: “Your memories” doesn’t appear on Home.',
+  "Velocità della canzone": 'The song’s own speed',
+  "Duplica la riga di accordi": 'Duplicate the chord row',
+  "Sposta la riga di accordi in su": 'Move the chord row up',
+  "Sposta la riga di accordi in giù": 'Move the chord row down',
+  "Tocca la parola (o il + di una riga di accordi) dove mettere {chord}.": 'Tap the word (or the + of a chord row) to put {chord} there.',
+  "Tocca un accordo per cambiarlo o spostarlo, una parola per aggiungerne uno. Con «+ Accordi» aggiungi una riga di soli accordi.": 'Tap a chord to change or move it, a word to add one. With “+ Chords” you add a row of chords only.',
+  "Metti qui {chord}": 'Put {chord} here',
+  "Aggiungi un accordo a questa riga": 'Add a chord to this row',
+  "Togli questa riga di accordi": 'Remove this chord row',
   "Fine": 'Done',
   "Modifica accordi e righe": 'Edit chords and lines',
   "Modifica le righe": 'Edit the lines',
