@@ -1,6 +1,6 @@
 // The phone's YouTube / Spotify code (YouTubeSource.java), run on the PC by the bridge.
 plugins { id 'application' }
-repositories { mavenCentral(); maven { url 'https://jitpack.io' } }
+repositories { mavenCentral(); maven { url = 'https://jitpack.io' } }
 dependencies {
     implementation 'com.github.teamnewpipe:NewPipeExtractor:v0.26.5'
     implementation 'org.json:json:20240303' // built into Android

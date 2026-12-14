@@ -54,6 +54,20 @@ OpenSpoty è sviluppata con React e Capacitor. La separazione audio usa [StemKit
 
 Prova l'app e raccontaci cosa funziona e cosa no. Per segnalare un problema, indica dispositivo e sistema operativo, lingua selezionata, passaggi per riprodurlo e risultato atteso in una [segnalazione](https://github.com/Jacoposchenetti/OpenSpoty/issues). Sono particolarmente utili i feedback sulle traduzioni e sulle funzioni per musicisti. Evita di pubblicare file personali o contenuti protetti da copyright.
 
+## Compilare dal sorgente
+
+I pacchetti pronti per Android, Windows e Linux sono allegati a ogni [release](https://github.com/Jacoposchenetti/OpenSpoty/releases/latest): compilare serve solo per modificare il codice.
+
+**Linux:** servono Node.js 20 o più recente con npm, un JDK dal 21 al 27 (uno qualsiasi: Gradle scarica da solo Java 21 per il motore), `curl`, `tar` e `xz`. Poi:
+
+```bash
+bash tools/linux/build.sh
+```
+
+Esegue i tre passaggi in ordine: l'app web (`cd app && npm ci && npx vite build`), il motore (`cd pc-engine && ./gradlew installDist`) e il pacchetto (`tools/linux/package.sh`), e lascia `dist-linux/OpenSpoty-Linux.tar.gz`. Gli stessi script costruiscono e provano il pacchetto delle release su GitHub Actions (`.github/workflows/linux.yml`).
+
+**Windows:** esegui `bash tools/pc/package.sh` da Git Bash dopo aver compilato app e motore allo stesso modo. Per lo sviluppo Android apri `app/` in Android Studio.
+
 ## Licenza
 
 Il codice sorgente di OpenSpoty è distribuito con licenza [GPL-3.0](LICENSE), che consente di copiarlo e modificarlo nel rispetto dei suoi termini. Il nome OpenSpoty, il logo e l’icona dell’app sono elementi distintivi del progetto e la licenza del codice non ne autorizza il riuso; consulta la [policy del marchio](BRANDING.md). Componenti e contenuti di terze parti restano soggetti alle rispettive licenze e diritti.

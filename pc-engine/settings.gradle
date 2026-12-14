@@ -1,1 +1,3 @@
+// Java 21 is downloaded by itself when the JDK running Gradle is another one (any from 17 to 27)
+plugins { id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0' }
 rootProject.name = 'pc-engine'

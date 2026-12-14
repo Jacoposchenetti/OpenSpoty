@@ -20,6 +20,9 @@ mkdir -p "$CACHE" "$OUT"
 
 [ -f "$ROOT/app/dist/index.html" ] || { echo "manca app/dist: esegui prima la build dell'app"; exit 1; }
 [ -d "$ENGINE_LIB" ] || { echo "manca pc-engine: esegui prima ./gradlew installDist"; exit 1; }
+# the Java runtime in the package is cut from your JDK (21 to 27): jdeps and jlink from JAVA_HOME, or the PATH
+JDK_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}"
+command -v "${JDK_BIN}jlink" >/dev/null 2>&1 || { echo "manca jlink: serve un JDK (dal 21 al 27), non solo il JRE" >&2; exit 1; }
 
 if [ ! -x "$CACHE/python/bin/python3" ]; then
   echo "· Python"
@@ -36,8 +39,8 @@ fi
 
 if [ ! -x "$CACHE/java/bin/java" ]; then
   echo "· Java (jlink)"
-  MODS=$(jdeps --ignore-missing-deps --print-module-deps --multi-release 21 "$ENGINE_LIB"/*.jar)
-  jlink --add-modules "$MODS,jdk.crypto.ec,jdk.localedata" --strip-debug --no-man-pages --no-header-files \
+  MODS=$("${JDK_BIN}jdeps" --ignore-missing-deps --print-module-deps --multi-release 21 "$ENGINE_LIB"/*.jar)
+  "${JDK_BIN}jlink" --add-modules "$MODS,jdk.crypto.ec,jdk.localedata" --strip-debug --no-man-pages --no-header-files \
     --compress=zip-6 --output "$CACHE/java"
 fi
 

@@ -65,3 +65,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: gh release upload "$TAG" dist-linux/OpenSpoty-Linux.tar.gz --clobber
+
+  # building from the source the way a user does (tools/linux/build.sh), with a newer JDK than 21:
+  # Gradle runs on it and downloads Java 21 for the engine by itself
+  from-source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 27
+      - name: Build from the source (JDK 27)
+        run: bash tools/linux/build.sh
+      - name: Try it
+        run: bash tools/linux/smoke.sh dist-linux/OpenSpoty-Linux.tar.gz

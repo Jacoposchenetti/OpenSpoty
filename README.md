@@ -56,7 +56,17 @@ Trying the app? Please share what worked and what did not. For a bug report, inc
 
 ## Build from source
 
-For Windows packaging, run `bash tools/pc/package.sh` from Git Bash with the required build tools installed. The Linux package is built and tested on GitHub Actions (`.github/workflows/linux.yml`, scripts in `tools/linux/`). For Android development, open `app/` in Android Studio and use the Capacitor/Android toolchain. See the scripts under `tools/` for deployment details.
+Ready-made packages for Android, Windows and Linux are attached to every [release](https://github.com/Jacoposchenetti/OpenSpoty/releases/latest): building is only needed to change the code.
+
+**Linux:** you need Node.js 20+ with npm, a JDK from 21 to 27 (any of them: Gradle downloads Java 21 for the engine by itself), `curl`, `tar` and `xz`. Then:
+
+```bash
+bash tools/linux/build.sh
+```
+
+It runs the three steps in order: the web app (`cd app && npm ci && npx vite build`), the engine (`cd pc-engine && ./gradlew installDist`), and the package (`tools/linux/package.sh`), and leaves `dist-linux/OpenSpoty-Linux.tar.gz`. The same scripts build and test the release package on GitHub Actions (`.github/workflows/linux.yml`).
+
+**Windows:** run `bash tools/pc/package.sh` from Git Bash after building the app and the engine the same way. For Android development, open `app/` in Android Studio and use the Capacitor/Android toolchain. See the scripts under `tools/` for deployment details.
 
 ## License
 
